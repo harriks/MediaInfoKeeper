@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using HarmonyLib;
@@ -212,16 +213,9 @@ namespace MediaInfoKeeper.Patch {
 
                 var originalUrl = mediaSource.Path;
                 var redirectUrl = ResolveRedirectUrl(originalUrl, requestContext?.UserAgent);
-                var decodedRedirectUrl = redirectUrl;
-                if (!string.IsNullOrWhiteSpace(decodedRedirectUrl))
-                    try {
-                        decodedRedirectUrl = Uri.UnescapeDataString(decodedRedirectUrl);
-                    }
-                    catch {
-                    }
 
                 __result = Task.FromResult(resultFactory.GetRedirectResult(redirectUrl));
-                logger?.Info("StrmVideoDirectRedirect: itemId={0}, finalUrl={1}", itemId, decodedRedirectUrl);
+                logger?.Info("StrmVideoDirectRedirect: itemId={0}, finalUrl={1}", itemId, redirectUrl);
                 DisposeState(state);
                 return false;
             }
@@ -411,41 +405,36 @@ namespace MediaInfoKeeper.Patch {
                     .ToArray();
         }
 
-        /// <summary>规范化 URL 与查询串编码，减少等价地址造成的缓存碎片。</summary>
+        /// <summary>
+        ///     按 IRI 转 URI 的安全字符白名单转义，保留已有百分号编码和签名查询串。
+        ///     与 Django iri_to_uri 一样保留 URL 分隔符及 %，不解码或重建查询参数。
+        /// </summary>
         private static string NormalizeRedirectUrl(string url) {
             if (string.IsNullOrWhiteSpace(url)) return url;
 
-            var questionMarkIndex = url.IndexOf('?');
-            if (questionMarkIndex < 0)
-                return Uri.TryCreate(url, UriKind.Absolute, out var absoluteUri)
-                    ? absoluteUri.AbsoluteUri
-                    : url;
+            url = url.Trim();
+            StringBuilder result = null;
+            var index = 0;
+            while (index < url.Length) {
+                if (IsSafeUrlCharacter(url[index])) {
+                    result?.Append(url[index]);
+                    index++;
+                    continue;
+                }
 
-            var baseUrl = url.Substring(0, questionMarkIndex);
-            var rawQuery = questionMarkIndex + 1 < url.Length
-                ? url.Substring(questionMarkIndex + 1)
-                : string.Empty;
+                // 仅遇到需要转义的字符时分配，并一次编码连续片段，保持代理项对完整。
+                result ??= new StringBuilder(url.Length).Append(url, 0, index);
+                var start = index++;
+                while (index < url.Length && !IsSafeUrlCharacter(url[index])) index++;
+                result.Append(Uri.EscapeDataString(url.Substring(start, index - start)));
+            }
 
-            if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)) return url;
+            return result?.ToString() ?? url;
 
-            var builder = new UriBuilder(baseUri) {
-                Query = string.Join("&", Array.ConvertAll(
-                    rawQuery.Split('&', StringSplitOptions.RemoveEmptyEntries),
-                    pair => {
-                        var separatorIndex = pair.IndexOf('=');
-                        if (separatorIndex < 0) return Uri.EscapeDataString(Uri.UnescapeDataString(pair));
-
-                        var key = pair.Substring(0, separatorIndex);
-                        var value = separatorIndex + 1 < pair.Length
-                            ? pair.Substring(separatorIndex + 1)
-                            : string.Empty;
-                        return Uri.EscapeDataString(Uri.UnescapeDataString(key)) +
-                               "=" +
-                               Uri.EscapeDataString(Uri.UnescapeDataString(value));
-                    }))
-            };
-
-            return builder.Uri.AbsoluteUri;
+            static bool IsSafeUrlCharacter(char value) {
+                return value is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9'
+                       || "-._~:/?#[]@!$&'()*+,;=%".IndexOf(value) >= 0;
+            }
         }
 
         private static T GetPropertyValue<T>(object instance, string propertyName) {

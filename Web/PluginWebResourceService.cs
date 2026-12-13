@@ -21,6 +21,7 @@ namespace MediaInfoKeeper.Web {
         private readonly ClearIntroRouteHandler _clearIntroHandler;
         private readonly DeleteMediaInfoPersistRouteHandler _deletePersistHandler;
         private readonly ExtractMediaInfoRouteHandler _extractHandler;
+        private readonly GenerateThumbnailsRouteHandler _generateThumbnailsHandler;
         private readonly IItemRepository _itemRepository;
         private readonly IJsonSerializer _jsonSerializer;
         private readonly ILibraryManager _libraryManager;
@@ -44,6 +45,7 @@ namespace MediaInfoKeeper.Web {
                     itemRepository);
             _scanIntroHandler = new ScanIntroRouteHandler(Plugin.LibraryService.ExpandItem);
             _scanExternalFilesHandler = new ScanExternalFilesRouteHandler(Plugin.LibraryService.ExpandItem);
+            _generateThumbnailsHandler = new GenerateThumbnailsRouteHandler(Plugin.LibraryService.ExpandItem);
             _setIntroHandler =
                 new SetIntroRouteHandler(Plugin.LibraryService.ExpandItem, libraryManager, itemRepository);
             _clearIntroHandler =
@@ -182,6 +184,10 @@ namespace MediaInfoKeeper.Web {
             return _scanExternalFilesHandler.Handle(request);
         }
 
+        public MediaInfoMenuResponse Post(GenerateThumbnailsRequest request) {
+            return _generateThumbnailsHandler.Handle(request);
+        }
+
         public MediaInfoMenuResponse Post(SetIntroRequest request) {
             return _setIntroHandler.Handle(request);
         }
@@ -233,7 +239,6 @@ namespace MediaInfoKeeper.Web {
                     HasMediaInfo = Plugin.MediaInfoService.HasMediaInfo(item),
                     HasCover = Plugin.LibraryService?.HasCover(item) == true,
                     HasPrimaryImage = item.HasImage(ImageType.Primary),
-                    IsInScope = Plugin.LibraryService?.IsItemInCatchupLibraryScope(item) == true,
                     IsRefreshedRecently = Plugin.LibraryService?.IsItemRefreshedRecently(item) == true,
                     MediaStreamCount = streams.Count,
                     AudioStreamCount = streams.Count(i => i.Type == MediaStreamType.Audio),

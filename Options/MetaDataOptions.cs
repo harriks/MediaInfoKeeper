@@ -8,6 +8,7 @@ using Emby.Web.GenericEdit.Elements;
 using Emby.Web.GenericEdit.Elements.List;
 using MediaBrowser.Model.Attributes;
 using MediaBrowser.Model.GenericEdit;
+using MediaInfoKeeper.Provider;
 
 namespace MediaInfoKeeper.Options {
     public class MetaDataOptions : EditableOptionsBase {
@@ -84,10 +85,10 @@ namespace MediaInfoKeeper.Options {
         public void Initialize() {
             EnsureScraperEditors();
             ScraperEntries = new GenericItemList(new[] {
-                CreateScraperEntry("IntroDB", "适用条目：集；刮削片头片尾标记。", "metadata.scraper.introDb"),
-                CreateScraperEntry("TheIntroDB", "适用条目：电影、集；刮削片头片尾标记。", "metadata.scraper.theIntroDb"),
-                CreateScraperEntry("Danmu", "适用条目：电影、集；刮削弹幕。", "metadata.scraper.danmu"),
-                CreateScraperEntry("DoubanRole", "适用条目：电影、剧集、集；使用豆瓣人物角色名。")
+                CreateScraperEntry(IntroDbProvider.ProviderName, "适用条目：集；刮削片头片尾标记。", "metadata.scraper.introDb"),
+                CreateScraperEntry(TheIntroDbProvider.ProviderName, "适用条目：电影、集；刮削片头片尾标记。", "metadata.scraper.theIntroDb"),
+                CreateScraperEntry(DanmuProvider.ProviderName, "适用条目：电影、集；刮削弹幕。", "metadata.scraper.danmu"),
+                CreateScraperEntry(DoubanRoleProvider.ProviderName, "适用条目：电影、剧集、集；使用豆瓣人物角色名。")
             });
 
             FallbackLanguageList.Clear();
@@ -152,7 +153,7 @@ namespace MediaInfoKeeper.Options {
                 nameof(BlockNonFallbackLanguage)
             );
 
-            AddGroup("刮削器", "配置插件的元数据 Provider 参数。是否启用及优先顺序请在媒体库的元数据刮削器中设置。",
+            AddGroup("刮削器", "配置插件的元数据 Provider 参数。是否启用及优先顺序请在媒体库的元数据 Provider 设置中调整。",
                 nameof(ScraperEntries));
 
             AddGroup("TMDB", "",
@@ -230,12 +231,8 @@ namespace MediaInfoKeeper.Options {
         public class TheIntroDbEditorOptions : EditableOptionsBase {
             public override string EditorTitle => string.Empty;
 
-            [DisplayName("API 地址")]
-            [Description("TheIntroDB v3 API 地址。是否启用 TheIntroDB Provider 请在媒体库的元数据抓取器中控制。")]
-            public string BaseUrl { get; set; } = "https://api.theintrodb.org/v3";
-
             [DisplayName("API Key")]
-            [Description("可选。填写后可提高 TheIntroDB 每日请求额度。共享必填。")]
+            [Description("可选。填写后可提高 TheIntroDB 每日请求额度。共享必填。可前往 https://theintrodb.org 申请 API Key。")]
             public string ApiKey { get; set; } = string.Empty;
         }
 

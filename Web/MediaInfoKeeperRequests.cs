@@ -58,6 +58,12 @@ namespace MediaInfoKeeper.Web {
         public string[] Ids { get; set; }
     }
 
+    [Route("/MediaInfoKeeper/Items/GenerateThumbnails", "POST")]
+    [Authenticated(Roles = "Admin")]
+    public class GenerateThumbnailsRequest : IReturn<MediaInfoMenuResponse> {
+        public string[] Ids { get; set; }
+    }
+
     [Route("/MediaInfoKeeper/Items/SetIntro", "POST")]
     [Authenticated(Roles = "Admin")]
     public class SetIntroRequest : IReturn<MediaInfoMenuResponse> {
@@ -139,8 +145,6 @@ namespace MediaInfoKeeper.Web {
         public bool HasCover { get; set; }
 
         public bool HasPrimaryImage { get; set; }
-
-        public bool IsInScope { get; set; }
 
         public bool IsRefreshedRecently { get; set; }
 

@@ -20,12 +20,18 @@ using Microsoft.Extensions.Caching.Memory;
 namespace MediaInfoKeeper.Services {
     public class LibraryService {
         private static readonly TimeSpan FavoriteUsersCacheTtl = TimeSpan.FromSeconds(120);
+        private static readonly TimeSpan EpisodeCountCacheTtl = TimeSpan.FromSeconds(30);
 
         private static readonly MemoryCacheEntryOptions FavoriteUsersCacheEntryOptions = new() {
             SlidingExpiration = FavoriteUsersCacheTtl
         };
 
+        private static readonly MemoryCacheEntryOptions EpisodeCountCacheEntryOptions = new() {
+            AbsoluteExpirationRelativeToNow = EpisodeCountCacheTtl
+        };
+
         private readonly MemoryCache favoriteUsersBySeriesIdCache = new(new MemoryCacheOptions());
+        private readonly MemoryCache episodeCountByItemIdCache = new(new MemoryCacheOptions());
         private readonly IFileSystem fileSystem;
         private readonly ILibraryManager libraryManager;
         private readonly ILogger logger;
@@ -106,27 +112,23 @@ namespace MediaInfoKeeper.Services {
             return adminOrderedViews;
         }
 
-        /// <summary>根据追更媒体库配置判断条目是否属于命中范围。</summary>
-        public bool IsItemInCatchupLibraryScope(BaseItem item) {
-            var raw = Plugin.Instance.Options.MainPage.CatchupLibraries;
-            var scopedLibraries = ParseScopedLibraryTokens(raw);
-            if (scopedLibraries.Count == 0) return true;
+        /// <summary>获取条目所属媒体库的名称和标识，用于一次性匹配多个运行范围。</summary>
+        public HashSet<string> GetItemLibraryScopeKeys(BaseItem item) {
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (item == null) return keys;
 
-            foreach (var collectionFolder in libraryManager.GetCollectionFolders(item)) {
-                if (collectionFolder == null) continue;
+            if (item is CollectionFolder collectionFolder) AddCollectionFolderScopeKeys(collectionFolder, keys);
 
-                var name = collectionFolder.Name?.Trim();
-                if (!string.IsNullOrEmpty(name) &&
-                    scopedLibraries.Contains(name))
-                    return true;
+            foreach (var folder in libraryManager.GetCollectionFolders(item))
+                AddCollectionFolderScopeKeys(folder, keys);
 
-                if (scopedLibraries.Contains(collectionFolder.InternalId.ToString())) return true;
+            return keys;
+        }
 
-                var id = collectionFolder.Id.ToString();
-                if (scopedLibraries.Contains(id)) return true;
-            }
-
-            return false;
+        /// <summary>判断已解析的条目媒体库标识是否命中指定范围；范围留空时不匹配。</summary>
+        public bool IsLibraryScopeMatch(IReadOnlyCollection<string> libraryScopeKeys, string scopedLibraries) {
+            var tokens = ParseScopedLibraryTokens(scopedLibraries);
+            return tokens.Count > 0 && libraryScopeKeys?.Any(tokens.Contains) == true;
         }
 
         /// <summary>根据配置生成媒体库路径列表。</summary>
@@ -427,6 +429,34 @@ namespace MediaInfoKeeper.Services {
             return episodes;
         }
 
+        /// <summary>
+        ///     获取电视剧或季度的总集数。使用 Emby 的零条目计数查询，避免为 DTO 展示逐季加载完整 Episode 实体。
+        /// </summary>
+        public int? GetEpisodeCount(BaseItem item, CancellationToken cancellationToken = default) {
+            if (item is not Series && item is not Season) return null;
+
+            if (episodeCountByItemIdCache.TryGetValue(item.InternalId, out int cachedCount))
+                return cachedCount;
+
+            var query = new InternalItemsQuery {
+                Recursive = true,
+                IncludeItemTypes = new[] { nameof(Episode) },
+                HasPath = true,
+                MediaTypes = new[] { MediaType.Video },
+                Limit = 0,
+                EnableTotalRecordCount = true
+            };
+
+            var count = item switch {
+                Series series => series.GetItems(query, cancellationToken).TotalRecordCount,
+                Season season => season.GetEpisodes(query, cancellationToken).TotalRecordCount,
+                _ => 0
+            };
+
+            episodeCountByItemIdCache.Set(item.InternalId, count, EpisodeCountCacheEntryOptions);
+            return count;
+        }
+
         // 如果是 Series 就返回全剧集；如果是 Episode 或 Season 就只返回该季的所有剧集
         public IReadOnlyList<Episode> GetSeriesEpisodesFromItem(BaseItem item) {
             if (item is Series series) return FetchSeriesEpisodes(series);
@@ -557,6 +587,14 @@ namespace MediaInfoKeeper.Services {
                 .Where(value => !string.IsNullOrEmpty(value));
 
             return new HashSet<string>(tokens, StringComparer.OrdinalIgnoreCase);
+        }
+
+        private static void AddCollectionFolderScopeKeys(Folder folder, ISet<string> keys) {
+            if (folder == null || keys == null) return;
+            var name = folder.Name?.Trim();
+            if (!string.IsNullOrEmpty(name)) keys.Add(name);
+            if (folder.InternalId > 0) keys.Add(folder.InternalId.ToString());
+            keys.Add(folder.Id.ToString());
         }
 
         private static List<string> NormalizeLibraryPaths(IEnumerable<string> paths) {

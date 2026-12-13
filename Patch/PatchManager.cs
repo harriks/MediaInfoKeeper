@@ -125,8 +125,8 @@ namespace MediaInfoKeeper.Patch {
                 Name = "MetadataRefreshAllowFfProcess",
                 Initialize = _ => MetadataRefreshAllowFfProcess.Initialize(logger, true),
                 Configure = options => MetadataRefreshAllowFfProcess.Configure(
-                    IsPluginEnabled(options) && options.Enhance.TakeOverRefreshQueue),
-                IsEnabled = options => IsPluginEnabled(options) && options.Enhance.TakeOverRefreshQueue,
+                    IsPluginEnabled(options)),
+                IsEnabled = options => IsPluginEnabled(options),
                 IsReady = () => MetadataRefreshAllowFfProcess.IsReady,
                 Notes = () => "read AllowFfProcess from metadata refresh request"
             });
@@ -157,11 +157,11 @@ namespace MediaInfoKeeper.Patch {
             });
 
             registrations.Add(new PatchRegistration {
-                Name = "StrmMediaInfoGuard",
-                Initialize = _ => MediaInfoClearGuard.Initialize(logger, true),
-                Configure = _ => MediaInfoClearGuard.Configure(true),
+                Name = "IgnoreFileChange",
+                Initialize = options => IgnoreFileChange.Initialize(logger, IsPluginEnabled(options)),
+                Configure = options => IgnoreFileChange.Configure(IsPluginEnabled(options)),
                 IsEnabled = options => IsPluginEnabled(options),
-                IsReady = () => MediaInfoClearGuard.IsReady
+                IsReady = () => IgnoreFileChange.IsReady
             });
 
             registrations.Add(new PatchRegistration {
@@ -295,16 +295,16 @@ namespace MediaInfoKeeper.Patch {
             registrations.Add(new PatchRegistration {
                 Name = "UnlockIntroSkip",
                 Initialize = options => {
-                    IntroUnlock.Initialize(logger, options.IntroSkip.UnlockIntroSkip);
+                    IntroUnlock.Initialize(logger, true);
                     IntroUnlock.Configure(options);
                 },
                 Configure = options => {
-                    IntroUnlock.Configure(IsPluginEnabled(options) && options.IntroSkip.UnlockIntroSkip);
+                    IntroUnlock.Configure(IsPluginEnabled(options));
                     IntroUnlock.Configure(options);
-                    if (!IsPluginEnabled(options)) IntroUnlock.Configure(false);
                 },
-                IsEnabled = options => IsPluginEnabled(options) && options.IntroSkip.UnlockIntroSkip,
-                IsReady = () => IntroUnlock.IsReady
+                IsEnabled = options => IsPluginEnabled(options),
+                IsReady = () => IntroUnlock.IsReady,
+                Notes = () => IsPluginEnabled(Plugin.Instance?.Options) ? "always enabled" : null
             });
 
             registrations.Add(new PatchRegistration {
@@ -380,6 +380,17 @@ namespace MediaInfoKeeper.Patch {
                     IsPluginEnabled(options) &&
                     (options.Enhance.EnhanceChineseSearch || options.Enhance.EnhanceChineseSearchRestore),
                 IsReady = () => ChineseSearch.IsReady
+            });
+
+            registrations.Add(new PatchRegistration {
+                Name = nameof(LiveTvDirectPlay),
+                Initialize = options => LiveTvDirectPlay.Initialize(logger,
+                    options.Enhance.EnableLiveTvDirectPlay, options.Enhance.LiveTvDirectPlayClientBlacklist),
+                Configure = options => LiveTvDirectPlay.Configure(
+                    IsPluginEnabled(options) && options.Enhance.EnableLiveTvDirectPlay,
+                    options.Enhance.LiveTvDirectPlayClientBlacklist),
+                IsEnabled = options => IsPluginEnabled(options) && options.Enhance.EnableLiveTvDirectPlay,
+                IsReady = () => LiveTvDirectPlay.IsReady
             });
 
             registrations.Add(new PatchRegistration {
